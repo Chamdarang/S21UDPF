@@ -33,7 +33,7 @@ def multi_upload(req):
             except Exception as e:
                 res.append({'name':f.name,'status':'fail','reason':str(e)})
 
-        return JsonResponse({'results':res})
+        return JsonResponse({'results':res},json_dumps_params={'ensure_ascii': False})
     return JsonResponse({'error':'method'},status=400)
 
 
@@ -70,7 +70,7 @@ def mobile_explorer(req):
         ],
         "photos": data.get("files", []),
         "count": len(data.get("files", []))
-    })
+    },json_dumps_params={'ensure_ascii': False})
 
 
 def mobile_explorer_all(request):
@@ -85,6 +85,6 @@ def mobile_explorer_all(request):
             "path": path,
             "count": len(all_photos),
             "photos": all_photos
-        })
+        },json_dumps_params={'ensure_ascii': False})
     except Exception as e:
         return JsonResponse({"status": "error", "message": str(e)}, status=500)
