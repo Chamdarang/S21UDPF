@@ -38,20 +38,36 @@ def multi_upload(req):
 
 
 def mobile_explorer(req):
-    path=req.GET.get('path')
-    s3 = S3Manager()
-    data=s3.get_all_contents(prefix=path)
+    # 1. path가 없으면 빈 문자열("")로 기본값 설정
+    path = req.GET.get('path', '')
 
-    parent_path="/".join(path.strip("/".split("/")[:-1]))
-    if parent_path:
-        parent_path+="/"
+    # 만약 None이 들어오면 빈 문자열로 강제 변환 (안전장치)
+    if path is None:
+        path = ''
+
+    s3 = S3Manager()
+    data = s3.get_all_contents(prefix=path)
+
+    # 2. parent_path 계산 로직 수정
+    # 루트('')이거나 'Seoul/' 처럼 최상위 폴더인 경우 부모는 루트('')가 되어야 함
+    if not path or path == '':
+        parent_path = ""
+    else:
+        # 경로 끝의 '/'를 제거하고 분리 (예: "Seoul/2205광화문/" -> ["Seoul", "2205광화문"])
+        parts = path.strip("/").split("/")
+        if len(parts) <= 1:
+            parent_path = ""
+        else:
+            # 마지막 요소 제외하고 다시 합침 (예: ["Seoul"] -> "Seoul/")
+            parent_path = "/".join(parts[:-1]) + "/"
 
     return JsonResponse({
-        "current_path":path,
-        "parent_path":parent_path,
+        "current_path": path,
+        "parent_path": parent_path,
         "directories": [
-            {"name":d.split("/")[-2],"path":d} for d in data['folders']
+            # 폴더 이름 추출 시 끝의 '/'를 떼고 마지막 이름을 가져옴
+            {"name": d.strip("/").split("/")[-1], "path": d} for d in data.get('folders', [])
         ],
-        "photos":data["files"],
-        "count": len(data["files"])
+        "photos": data.get("files", []),
+        "count": len(data.get("files", []))
     })
