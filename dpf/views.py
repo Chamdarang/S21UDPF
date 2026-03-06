@@ -71,3 +71,20 @@ def mobile_explorer(req):
         "photos": data.get("files", []),
         "count": len(data.get("files", []))
     })
+
+
+def mobile_explorer_all(request):
+    # ?path=Seoul/ 라고 보내면 Seoul 하위의 모든 사진을 가져옴
+    path = request.GET.get('path', '')
+    s3 = S3Manager()
+
+    try:
+        all_photos = s3.get_recursive_photos(prefix=path)
+        return JsonResponse({
+            "status": "success",
+            "path": path,
+            "count": len(all_photos),
+            "photos": all_photos
+        })
+    except Exception as e:
+        return JsonResponse({"status": "error", "message": str(e)}, status=500)
