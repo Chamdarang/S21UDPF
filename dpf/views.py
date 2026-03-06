@@ -1,3 +1,5 @@
+import json
+
 from django.http import JsonResponse
 from django.shortcuts import render
 from django.views.decorators.csrf import csrf_exempt
@@ -36,6 +38,23 @@ def multi_upload(req):
         return JsonResponse({'results':res},json_dumps_params={'ensure_ascii': False})
     return JsonResponse({'error':'method'},status=400)
 
+
+def web_explorer(request):
+    path = request.GET.get('path', '')
+    s3 = S3Manager()
+
+    try:
+        # S3에서 현재 경로의 폴더와 파일 목록을 가져옴
+        data = s3.get_all_contents(prefix=path)
+
+        return JsonResponse({
+            "status": "success",
+            "current_path": path,
+            "directories": data['folders'],  # 폴더 목록 (탐색용)
+            "files": data['files'],  # 프리사인 URL이 적용된 파일 목록
+        })
+    except Exception as e:
+        return JsonResponse({"status": "error", "message": str(e)}, status=500)
 
 def mobile_explorer(req):
     # 1. path가 없으면 빈 문자열("")로 기본값 설정
@@ -88,3 +107,17 @@ def mobile_explorer_all(request):
         },json_dumps_params={'ensure_ascii': False})
     except Exception as e:
         return JsonResponse({"status": "error", "message": str(e)}, status=500)
+
+@csrf_exempt
+def api_delete_file(request):
+    if request.method == 'POST':
+        data = json.loads(request.body)
+        file_key = data.get('key')
+
+        s3 = S3Manager()
+        try:
+            # S3에서 파일 삭제
+            s3.s3.delete_object(Bucket=s3.bucket, Key=file_key)
+            return JsonResponse({"status": "success"})
+        except Exception as e:
+            return JsonResponse({"status": "error", "message": str(e)}, status=500)

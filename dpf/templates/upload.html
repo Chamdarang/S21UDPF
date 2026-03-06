@@ -1,68 +1,290 @@
 <!DOCTYPE html>
-<html>
+<html lang="ko">
 <head>
-    <title>S3 Multi Upload</title>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>S21U Photo Manager</title>
     <style>
-        #drop-zone { width: 100%; height: 200px; border: 2px dashed #ccc; display: flex; align-items: center; justify-content: center; margin: 20px 0; }
-        #drop-zone.active { border-color: #000; background: #f0f0f0; }
-        .file-list { margin-top: 10px; font-size: 14px; }
+        :root {
+            --primary: #3f51b5;
+            --bg: #121212;
+            --card: #1e1e1e;
+            --text: #e0e0e0;
+            --accent: #4facfe;
+            --success: #4caf50;
+            --danger: #f44336;
+        }
+        body {
+            font-family: 'Pretendard', -apple-system, sans-serif;
+            background-color: var(--bg);
+            color: var(--text);
+            display: flex;
+            justify-content: center;
+            padding: 20px;
+            margin: 0;
+        }
+        .container {
+            width: 100%;
+            max-width: 700px;
+            background: var(--card);
+            padding: 30px;
+            border-radius: 20px;
+            box-shadow: 0 15px 35px rgba(0,0,0,0.6);
+        }
+        h2 { text-align: center; color: #fff; margin-bottom: 25px; }
+
+        /* 탐색기 섹션 */
+        .explorer-section {
+            background: #252525;
+            padding: 15px;
+            border-radius: 12px;
+            margin-bottom: 20px;
+            border: 1px solid #333;
+        }
+        .breadcrumb { font-size: 13px; color: #888; margin-bottom: 12px; }
+        .current-path { color: var(--accent); font-weight: bold; background: #333; padding: 2px 8px; border-radius: 4px; }
+        .folder-list { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+        .folder-item { background: #333; padding: 6px 14px; border-radius: 20px; font-size: 13px; cursor: pointer; border: 1px solid #444; }
+        .folder-item:hover { background: var(--primary); transform: translateY(-2px); }
+        .nav-buttons { display: flex; gap: 8px; margin-bottom: 15px; flex-wrap: wrap; }
+        .btn-nav { background: #444; border: none; color: #fff; padding: 8px 14px; border-radius: 8px; font-size: 12px; cursor: pointer; }
+
+        .section-title { font-size: 14px; color: var(--accent); margin: 25px 0 10px 0; border-left: 3px solid var(--accent); padding-left: 10px; }
+
+        /* 서버 이미지 그리드 */
+        .server-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(100px, 1fr));
+            gap: 12px;
+            background: #1a1a1a;
+            padding: 15px;
+            border-radius: 12px;
+            min-height: 50px;
+        }
+        .img-card { position: relative; width: 100%; aspect-ratio: 1; border-radius: 8px; overflow: hidden; border: 1px solid #333; cursor: pointer; }
+        .img-card img { width: 100%; height: 100%; object-fit: cover; }
+        .img-del-btn {
+            position: absolute; top: 5px; right: 5px;
+            background: rgba(244, 67, 54, 0.9); color: white; border: none;
+            width: 24px; height: 24px; border-radius: 4px; cursor: pointer; z-index: 10;
+        }
+
+        /* 드롭존 (드래그 영역) */
+        #drop-zone {
+            border: 2px dashed #444;
+            border-radius: 15px;
+            padding: 40px 20px;
+            text-align: center;
+            cursor: pointer;
+            transition: 0.3s;
+            background: #1a1a1a;
+            margin-bottom: 20px;
+        }
+        #drop-zone.active { border-color: var(--accent); background: #222; }
+
+        /* 로컬 미리보기 */
+        #preview { display: grid; grid-template-columns: repeat(auto-fill, minmax(80px, 1fr)); gap: 12px; margin-bottom: 20px; }
+        .preview-wrapper { position: relative; width: 100%; aspect-ratio: 1; }
+        .preview-img { width: 100%; height: 100%; object-fit: cover; border-radius: 8px; border: 1px solid #333; }
+        .remove-btn {
+            position: absolute; top: -5px; right: -5px; background: var(--danger);
+            color: white; border: none; border-radius: 50%; width: 22px; height: 22px;
+            cursor: pointer; font-size: 12px; font-weight: bold;
+        }
+
+        /* 모달 */
+        #modal {
+            display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%;
+            background: rgba(0,0,0,0.9); z-index: 1000; justify-content: center; align-items: center; cursor: zoom-out;
+        }
+        #modal img { max-width: 95%; max-height: 95%; border-radius: 8px; }
+
+        /* 프로그레스 및 버튼 */
+        .progress-wrapper { display: none; margin-bottom: 20px; }
+        .progress-bg { background: #333; border-radius: 10px; height: 10px; overflow: hidden; }
+        #progress-bar { width: 0%; height: 100%; background: linear-gradient(90deg, #4facfe 0%, #00f2fe 100%); transition: width 0.1s; }
+        .upload-btn { width: 100%; padding: 16px; border: none; border-radius: 12px; background: var(--primary); color: white; font-weight: bold; font-size: 16px; cursor: pointer; }
+        .upload-btn:disabled { background: #555; }
     </style>
 </head>
 <body>
-    <h2>S3 이미지 리사이징 업로드</h2>
-    <input type="text" id="folder-name" placeholder="업로드할 폴더명 입력 (예: travel/2026)">
 
-    <div id="drop-zone">파일을 여기로 드래그하세요</div>
-    <button onclick="uploadFiles()">업로드 시작</button>
+<div class="container">
+    <h2>📸 S21U Cloud Manager</h2>
 
-    <div id="status"></div>
-    <div id="progress-container" style="width: 100%; background: #eee; display: none; margin: 10px 0;">
-        <div id="progress-bar" style="width: 0%; height: 20px; background: #4CAF50; text-align: center; color: white;">0%</div>
+    <div class="explorer-section">
+        <div class="breadcrumb">📍 위치: <span id="path-display" class="current-path">Root</span></div>
+        <div class="nav-buttons">
+            <button class="btn-nav" onclick="goBack()">⬅️ 뒤로</button>
+            <button class="btn-nav" onclick="loadFolders('')">🏠 루트</button>
+            <button class="btn-nav" style="background:var(--success)" onclick="createNewFolder()">➕ 새 폴더</button>
+        </div>
+        <div id="folder-explorer" class="folder-list"></div>
     </div>
-    <ul id="file-list" class="file-list"></ul>
 
-    <script>
-        let selectedFiles = [];
-        const dropZone = document.getElementById('drop-zone');
+    <div class="section-title">🖼️ 서버 사진 (클릭 시 확대)</div>
+    <div id="server-grid" class="server-grid"></div>
 
-        dropZone.ondragover = (e) => { e.preventDefault(); dropZone.classList.add('active'); };
-        dropZone.ondragleave = () => dropZone.classList.remove('active');
-        dropZone.ondrop = (e) => {
-            e.preventDefault();
-            dropZone.classList.remove('active');
-            selectedFiles = [...e.dataTransfer.files];
-            document.getElementById('file-list').innerHTML = selectedFiles.map(f => `<li>${f.name}</li>`).join('');
-        };
+    <div class="section-title">📤 사진 추가 (드래그 가능)</div>
+    <div id="drop-zone">
+        <p>사진을 여기로 드래그하거나 클릭하세요</p>
+        <input type="file" id="file-input" multiple hidden accept="image/*">
+    </div>
+    <div id="preview"></div>
 
-        function uploadFiles() {
-            const folder = document.getElementById('folder-name').value;
-            const formData = new FormData();
-            formData.append('folder', folder);
-            selectedFiles.forEach(file => formData.append('files', file));
+    <div class="progress-wrapper" id="prog-wrap">
+        <div style="display: flex; justify-content: space-between; margin-bottom: 8px; font-size: 13px;">
+            <span id="prog-text">준비 중...</span>
+            <span id="prog-percent">0%</span>
+        </div>
+        <div class="progress-bg"><div id="progress-bar"></div></div>
+    </div>
 
-            const xhr = new XMLHttpRequest();
-            const progressBar = document.getElementById('progress-bar');
-            const container = document.getElementById('progress-container');
+    <button class="upload-btn" id="submit-btn" onclick="startUpload()">현재 폴더로 업로드 시작</button>
+</div>
 
-            container.style.display = 'block';
+<div id="modal" onclick="closeModal()">
+    <img id="modal-img" src="">
+</div>
 
-            // 업로드 진행 이벤트 리스너
-            xhr.upload.onprogress = (e) => {
-                if (e.lengthComputable) {
-                    const percent = Math.round((e.loaded / e.total) * 100);
-                    progressBar.style.width = percent + '%';
-                    progressBar.innerText = percent + '%';
-                }
-            };
+<script>
+    let currentPath = "";
+    let selectedFiles = [];
+    const dropZone = document.getElementById('drop-zone');
+    const fileInput = document.getElementById('file-input');
+    const previewContainer = document.getElementById('preview');
+    const serverGrid = document.getElementById('server-grid');
 
-            xhr.onload = () => {
-                if (xhr.status === 200) alert("업로드 완료!");
-                else alert("업로드 실패");
-            };
+    // [1] 폴더 및 이미지 로드
+    async function loadFolders(path = "") {
+        try {
+            const response = await fetch(`/api/web/?path=${encodeURIComponent(path)}`);
+            const data = await response.json();
+            currentPath = path;
+            document.getElementById('path-display').innerText = path ? `root / ${path}` : "Bucket Root";
 
-            xhr.open('POST', '/api/upload/');
-            xhr.send(formData);
+            const explorer = document.getElementById('folder-explorer');
+            explorer.innerHTML = "";
+            data.directories.forEach(dir => {
+                const span = document.createElement('span');
+                span.className = 'folder-item';
+                span.innerText = `📁 ${dir.split('/').filter(Boolean).pop()}`;
+                span.onclick = () => loadFolders(dir);
+                explorer.appendChild(span);
+            });
+
+            serverGrid.innerHTML = "";
+            if (data.files && data.files.length > 0) {
+                data.files.forEach(url => {
+                    const card = document.createElement('div');
+                    card.className = 'img-card';
+                    card.onclick = () => openModal(url);
+                    const key = new URL(url).pathname.substring(1);
+                    card.innerHTML = `<img src="${url}" loading="lazy"><button class="img-del-btn" onclick="event.stopPropagation(); deleteFile('${key}')">🗑️</button>`;
+                    serverGrid.appendChild(card);
+                });
+            } else { serverGrid.innerHTML = "<p style='color:#555; font-size:12px; width:100%; text-align:center;'>사진 없음</p>"; }
+        } catch (e) { console.error(e); }
+    }
+
+    // [2] 드래그 앤 드롭 로직 복구 (중요!)
+    ['dragenter', 'dragover', 'dragleave', 'drop'].forEach(eventName => {
+        dropZone.addEventListener(eventName, (e) => { e.preventDefault(); e.stopPropagation(); }, false);
+    });
+
+    ['dragenter', 'dragover'].forEach(eventName => {
+        dropZone.addEventListener(eventName, () => dropZone.classList.add('active'), false);
+    });
+
+    ['dragleave', 'drop'].forEach(eventName => {
+        dropZone.addEventListener(eventName, () => dropZone.classList.remove('active'), false);
+    });
+
+    dropZone.addEventListener('drop', (e) => {
+        handleFiles(e.dataTransfer.files);
+    }, false);
+
+    dropZone.onclick = () => fileInput.click();
+    fileInput.onchange = (e) => handleFiles(e.target.files);
+
+    function handleFiles(files) {
+        for (let file of files) {
+            if (!file.type.startsWith('image/')) continue;
+            const index = selectedFiles.length;
+            selectedFiles.push(file);
+
+            const wrapper = document.createElement('div');
+            wrapper.className = 'preview-wrapper';
+            wrapper.id = `pre-${index}`;
+            wrapper.innerHTML = `<img class="preview-img"><button class="remove-btn" onclick="removeSelected(${index})">×</button>`;
+
+            const reader = new FileReader();
+            reader.onload = (e) => { wrapper.querySelector('img').src = e.target.result; };
+            reader.readAsDataURL(file);
+            previewContainer.appendChild(wrapper);
         }
-    </script>
+    }
+
+    function removeSelected(index) {
+        selectedFiles[index] = null;
+        document.getElementById(`pre-${index}`).remove();
+    }
+
+    // [3] 기타 기능 (모달, 삭제, 업로드)
+    function openModal(url) {
+        document.getElementById('modal-img').src = url;
+        document.getElementById('modal').style.display = 'flex';
+        document.body.style.overflow = 'hidden';
+    }
+    function closeModal() {
+        document.getElementById('modal').style.display = 'none';
+        document.body.style.overflow = 'auto';
+    }
+    async function deleteFile(key) {
+        if (!confirm("삭제할까요?")) return;
+        const res = await fetch('/api/delete/', {
+            method: 'POST',
+            headers: {'Content-Type': 'application/json'},
+            body: JSON.stringify({key: decodeURIComponent(key)})
+        });
+        if ((await res.json()).status === 'success') loadFolders(currentPath);
+    }
+    function createNewFolder() {
+        const name = prompt("이름:");
+        if (name) { currentPath += name.trim().replace(/\//g, "") + "/"; loadFolders(currentPath); }
+    }
+    function goBack() {
+        if (!currentPath) return;
+        let p = currentPath.split('/').filter(Boolean); p.pop();
+        loadFolders(p.length > 0 ? p.join('/') + '/' : "");
+    }
+
+    function startUpload() {
+        const files = selectedFiles.filter(f => f !== null);
+        if (files.length === 0) return alert("사진 없음");
+        document.getElementById('submit-btn').disabled = true;
+        document.getElementById('prog-wrap').style.display = 'block';
+        const fd = new FormData();
+        fd.append('folder', currentPath);
+        files.forEach(f => fd.append('files', f));
+        const xhr = new XMLHttpRequest();
+        xhr.upload.onprogress = (e) => {
+            const p = Math.round((e.loaded / e.total) * 100);
+            document.getElementById('progress-bar').style.width = p + '%';
+            document.getElementById('prog-percent').innerText = p + '%';
+        };
+        xhr.onload = () => {
+            document.getElementById('submit-btn').disabled = false;
+            if (xhr.status === 200) {
+                selectedFiles = []; previewContainer.innerHTML = "";
+                document.getElementById('prog-wrap').style.display = 'none';
+                loadFolders(currentPath);
+            }
+        };
+        xhr.open('POST', '/api/upload/');
+        xhr.send(fd);
+    }
+    window.onload = () => loadFolders("");
+</script>
 </body>
 </html>

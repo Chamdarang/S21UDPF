@@ -140,3 +140,10 @@ MEDIA_URL = f'https://{AWS_S3_CUSTOM_DOMAIN}/media/'
 # https://docs.djangoproject.com/en/5.2/ref/settings/#default-auto-field
 
 DEFAULT_AUTO_FIELD = 'django.db.models.BigAutoField'
+
+
+# 한 번에 업로드 가능한 최대 파일 개수 설정 (예: 1000개로 확장)
+DATA_UPLOAD_MAX_NUMBER_FILES = 1000
+
+# 추가로, 대용량 파일 업로드 시 발생할 수 있는 폼 파라미터 개수 제한도 함께 늘려주는 것이 안전합니다.
+DATA_UPLOAD_MAX_NUMBER_FIELDS = 2000
