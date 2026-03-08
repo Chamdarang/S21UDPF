@@ -40,36 +40,68 @@ class S3Manager:
         )
 
     def get_all_contents(self, prefix=''):
-        res = self.s3.list_objects_v2(
-            Bucket=self.bucket,
-            Prefix=prefix,
-            Delimiter='/'
-        )
+        folders = []
+        files = []
+        continuation_token = None
 
-        folders = [content['Prefix'] for content in res.get('CommonPrefixes', [])]
+        while True:
+            # 요청 파라미터 구성
+            list_kwargs = {
+                'Bucket': self.bucket,
+                'Prefix': prefix,
+                'Delimiter': '/'
+            }
+            if continuation_token:
+                list_kwargs['ContinuationToken'] = continuation_token
 
-        # 고정 도메인 대신 프리사인 URL 생성 메서드 호출
-        files = [
-            self.get_presigned_url(content['Key'])
-            for content in res.get('Contents', [])
-            if not content['Key'].endswith('/') and content['Key'].lower().endswith(('.jpg', '.jpeg', '.png'))
-        ]
+            res = self.s3.list_objects_v2(**list_kwargs)
+
+            # 1. 폴더 목록 수집 (CommonPrefixes)
+            if 'CommonPrefixes' in res:
+                for content in res['CommonPrefixes']:
+                    folders.append(content['Prefix'])
+
+            # 2. 파일 목록 수집 및 프리사인 URL 생성 (Contents)
+            if 'Contents' in res:
+                for content in res['Contents']:
+                    key = content['Key']
+                    # 폴더 자체이거나 이미지가 아닌 파일은 제외
+                    if not key.endswith('/') and key.lower().endswith(('.jpg', '.jpeg', '.png')):
+                        files.append(self.get_presigned_url(key))
+
+            # 3. 다음 페이지가 있는지 확인
+            if res.get('IsTruncated'):
+                continuation_token = res.get('NextContinuationToken')
+            else:
+                break
 
         return {'folders': folders, 'files': files}
 
     def get_recursive_photos(self, prefix=''):
-        res = self.s3.list_objects_v2(
-            Bucket=self.bucket,
-            Prefix=prefix
-        )
-
         files = []
-        if 'Contents' in res:
-            for content in res['Contents']:
-                key = content['Key']
-                if not key.endswith('/') and key.lower().endswith(('.jpg', '.jpeg', '.png')):
-                    # 하위 폴더 이미지들도 모두 프리사인 URL로 반환
-                    files.append(self.get_presigned_url(key))
+        continuation_token = None
+
+        while True:
+            list_kwargs = {
+                'Bucket': self.bucket,
+                'Prefix': prefix
+            }
+            if continuation_token:
+                list_kwargs['ContinuationToken'] = continuation_token
+
+            res = self.s3.list_objects_v2(**list_kwargs)
+
+            if 'Contents' in res:
+                for content in res['Contents']:
+                    key = content['Key']
+                    # 폴더 제외 및 이미지 확장자 체크
+                    if not key.endswith('/') and key.lower().endswith(('.jpg', '.jpeg', '.png')):
+                        files.append(self.get_presigned_url(key))
+
+            if res.get('IsTruncated'):
+                continuation_token = res.get('NextContinuationToken')
+            else:
+                break
 
         return files
 
