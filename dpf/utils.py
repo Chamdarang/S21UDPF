@@ -29,7 +29,7 @@ class S3Manager:
             print(f"Presigned URL 생성 실패: {e}")
             return None
 
-    def get_presigned_url(self, key, expiration=3600):
+    def get_presigned_url(self, key, expiration=604800):
         """
         특정 Key에 대해 일정 시간 동안만 유효한 URL 생성
         """
